@@ -171,4 +171,15 @@ class Config:
         unknown = set(raw) - known
         if unknown:
             log.warning("Ignoring unknown config keys: %s", sorted(unknown))
-        return cls(**{k: v for k, v in raw.items() if k in known})
+        cfg = cls(**{k: v for k, v in raw.items() if k in known})
+        from . import credstore
+
+        if raw.get("cloud_api_key"):
+            # an older version (or a hand edit) left the key in the file: move it out
+            if credstore.store.set(raw["cloud_api_key"]):
+                raw["cloud_api_key"] = ""
+                path.write_text(json.dumps(raw, indent=2), encoding="utf-8")
+                log.info("moved the cloud API key from config.json to Windows Credential Manager")
+        else:
+            cfg.cloud_api_key = credstore.store.get() or ""
+        return cfg

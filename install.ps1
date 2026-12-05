@@ -51,7 +51,16 @@ if (-not (Test-Path $venvPy)) {
 
 Write-Step 'Installing packages (first time: a few minutes)'
 & $venvPy -m pip install --disable-pip-version-check --upgrade pip | Out-Null
-& $venvPy -m pip install --disable-pip-version-check -r (Join-Path $here 'requirements.txt')
+$pipArgs = @('install', '--disable-pip-version-check', '-r', (Join-Path $here 'requirements.txt'))
+$venvVer = & $venvPy -c "import sys; print('%d.%d' % sys.version_info[:2])"
+if ($venvVer -eq '3.12') {
+    # the exact versions Spokin was tested with
+    $pipArgs += @('-c', (Join-Path $here 'constraints.txt'))
+}
+else {
+    Write-Host "Python ${venvVer}: installing the newest compatible packages (tested versions are for Python 3.12)."
+}
+& $venvPy -m pip @pipArgs
 if ($LASTEXITCODE -ne 0) { throw 'Package install failed. See the messages above.' }
 
 Write-Step 'Checking the install'

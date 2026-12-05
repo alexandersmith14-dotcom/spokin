@@ -49,12 +49,23 @@ def multipart(fields: dict[str, str], file_field: str, filename: str, data: byte
     return out.getvalue(), f"multipart/form-data; boundary={boundary}"
 
 
+def check_url(base_url: str) -> str:
+    """Only plain web addresses (http/https): urllib would also open file:// and other
+    schemes, which a mistyped or tampered setting should never reach."""
+    from urllib.parse import urlparse
+
+    scheme = urlparse(base_url.strip()).scheme.lower()
+    if scheme not in ("http", "https"):
+        raise ValueError(f"gateway address must start with http:// or https:// (got {scheme or 'none'})")
+    return base_url.strip()
+
+
 class CloudTranscriber:
     def __init__(self, base_url: str, api_key: str = "", model: str = "whisper-large-v3",
                  language: Optional[str] = "en", vocabulary: Optional[list[str]] = None,
                  timeout_s: float = 8.0, cooldown_s: float = 60.0,
                  clock: Callable[[], float] = time.monotonic):
-        self.url = base_url.rstrip("/") + "/audio/transcriptions"
+        self.url = check_url(base_url).rstrip("/") + "/audio/transcriptions"
         self.api_key = api_key
         self.model = model
         self.language = language

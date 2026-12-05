@@ -69,6 +69,13 @@ def language_changes(choice: str, among_text: str) -> dict:
 def save_config(path: Path, changes: dict) -> None:
     """Merge changes into the existing file so settings not shown in the window are kept."""
     data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    changes = dict(changes)
+    if "cloud_api_key" in changes:
+        from . import credstore
+
+        key = changes.pop("cloud_api_key")
+        # into Credential Manager; only if that is not possible does it stay in the file
+        data["cloud_api_key"] = "" if credstore.store.set(key) else key
     data.update(changes)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2), encoding="utf-8")

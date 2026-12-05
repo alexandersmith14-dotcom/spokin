@@ -14,6 +14,31 @@ from ptt_dictation.scheduler import FakeScheduler
 from ptt_dictation.state import State
 
 
+class FakeVault:
+    """Stands in for Windows Credential Manager in every test."""
+
+    available = True
+
+    def __init__(self):
+        self.value = ""
+
+    def get(self):
+        return self.value or None
+
+    def set(self, value):
+        self.value = value
+        return True
+
+
+@pytest.fixture(autouse=True)
+def _fake_vault(monkeypatch):
+    from ptt_dictation import credstore
+
+    vault = FakeVault()
+    monkeypatch.setattr(credstore, "store", vault)
+    return vault
+
+
 class FakeRecorder:
     """Delivers one chunk per advance via feed(); stop() flushes a final chunk."""
 

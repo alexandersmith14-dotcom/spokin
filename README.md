@@ -48,7 +48,7 @@ To run it from a terminal instead:
 
 The settings window covers the shortcut, press or hold mode, mouse button, speech model, filler removal, spoken commands, faster results, sound, clipboard history, start at sign-in, and **words to expect** (names and terms Whisper should spell your way). Saving restarts the app.
 
-Everything is stored in `%APPDATA%\ptt-dictation\config.json`. Other options there: `block_shortcut_key` (for a single-key shortcut such as `scroll_lock`: other apps never see the key), `mouse_button_suppress`, `debounce_ms` (200 to 1000), `fallback_model`, `device` (`auto`, `cpu`, `cuda`), `incremental_min_s`, `pause_ms`, `pause_rms`, `snippets`, `dictionary`, `ignored_phrases`, `history_keep_days`, `history_keep_audio`, `better_model`, `messaging_apps`, `deny_apps`. Log: `%APPDATA%\ptt-dictation\app.log`.
+Everything is stored in `%APPDATA%\ptt-dictation\config.json`, except the gateway API key, which is kept in Windows Credential Manager (shown there as `Spokin/cloud_api_key`), not in the file. Other options there: `block_shortcut_key` (for a single-key shortcut such as `scroll_lock`: other apps never see the key), `mouse_button_suppress`, `debounce_ms` (200 to 1000), `fallback_model`, `device` (`auto`, `cpu`, `cuda`), `incremental_min_s`, `pause_ms`, `pause_rms`, `snippets`, `dictionary`, `ignored_phrases`, `history_keep_days`, `history_keep_audio`, `better_model`, `messaging_apps`, `deny_apps`. Log: `%APPDATA%\ptt-dictation\app.log`.
 
 Only one copy runs at a time; a second launch exits.
 
@@ -71,6 +71,15 @@ It uses the LLM gateway set in Settings > Cloud (address and key; cloud transcri
 After a paste, the app keeps an eye on that text (same app, about a minute). If you fix a name or term by hand, for example "Centrix" to "Zentrix" or "ofac" to "OFAC", a small bubble above the pill asks **Add "Zentrix" to your words?** Add puts it in the word list straight away (no restart); No means it is never suggested again (`learn_declined` in config.json); ignoring it closes the bubble after 20 seconds.
 
 Only edits that look like a misheard name or term are offered: the new spelling has a capital letter or a digit, and looks like what was pasted. Wording edits ("clear" to "clearer") and sentence capitals are ignored. The text is read through UI Automation, never from password fields, and nothing leaves the PC. Apps that do not expose their text (some terminals and chat apps) simply get no suggestions. Turn it off in Settings ("Offer to add names and terms I correct to my words").
+
+## Privacy and security
+
+- Speech is transcribed on your PC. Nothing is sent anywhere unless you turn on cloud accuracy mode or edit mode, and then only to the gateway address you set (`http://` or `https://` only).
+- The keyboard hook only reacts to your shortcuts. It never records what you type, and the log never names the letter or number keys you pressed.
+- Dictation history and saved recordings stay in your Windows user folder and are deleted after 7 days.
+- Dictated text is marked so it stays out of Windows clipboard history and cloud clipboard sync, and whatever was on your clipboard before (text, images, files) is put back after each paste.
+- The API key lives in Windows Credential Manager, encrypted with your Windows sign-in.
+- `install.cmd` installs the exact package versions in `constraints.txt` (tested on Python 3.12).
 
 ## Accuracy benchmark
 

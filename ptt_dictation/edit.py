@@ -70,6 +70,12 @@ def rewrite(instruction: str, text: str, base_url: str, api_key: str, models: Se
         raise EditError("selection too long to edit")
     if not models:
         raise EditError("no edit model set")
+    from .cloud import check_url
+
+    try:
+        base_url = check_url(base_url)
+    except ValueError as e:
+        raise EditError(str(e)) from e
     errors = []
     for model in models:
         try:

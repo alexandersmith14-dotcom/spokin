@@ -44,6 +44,15 @@ def is_modifier(name: str) -> bool:
     return normalize(name) in MODIFIERS
 
 
+def _describe_keys(keys) -> str:
+    """For the log: modifier names, but only a count of other keys, so the log never
+    records which letters or digits you typed."""
+    mods = sorted(k for k in keys if is_modifier(k))
+    others = len(keys) - len(mods)
+    parts = mods + ([f"{others} other key{'s' if others != 1 else ''}"] if others else [])
+    return ", ".join(parts) or "none"
+
+
 class ChordTracker:
     """Pure key-state logic. Feed it press/release names; it fires edge callbacks.
 
@@ -110,7 +119,7 @@ class ChordTracker:
             except Exception:
                 pass
         if ghosts:
-            log.info("forgot key(s) whose release was missed: %s", sorted(ghosts))
+            log.info("forgot key(s) whose release was missed: %s", _describe_keys(ghosts))
             self.pressed -= ghosts
             if self.chord_active and not self._all_held(self.shortcut):
                 self.chord_active = False
@@ -173,7 +182,7 @@ class ChordTracker:
                     self.on_down()
                     self.on_up()
             elif self._in_shortcut(key) and self.pressed:
-                log.info("shortcut tap ignored: other keys seen as held %s", sorted(self.pressed))
+                log.info("shortcut tap ignored: other keys seen as held (%s)", _describe_keys(self.pressed))
             return
         if self.chord_active and self._in_shortcut(key) and not self._all_held(self.shortcut):
             self.chord_active = False

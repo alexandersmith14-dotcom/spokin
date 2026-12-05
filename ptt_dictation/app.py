@@ -345,6 +345,9 @@ def main(argv: list[str] | None = None) -> int:
         # History > Better transcript: loaded only when used, freed afterwards.
         controller.better_transcriber = WhisperTranscriber(model_for(cfg.better_model, lang), cfg.device, lang,
                                                            cfg.vocabulary, detect_among=among)
+    from .transcriber import voice_ms
+
+    controller.speech_detector = voice_ms  # lost-speech check uses a voice detector, not loudness
     holder["c"] = controller
     if cfg.live_preview and not args.headless:
         preview = WhisperTranscriber(model_for(cfg.preview_model, lang), "cpu", lang, cfg.vocabulary,

@@ -124,6 +124,62 @@ def test_R27_trailing_silence_is_not_retried():
     assert r.ins.inserted == [("hello there", False)]
 
 
+def test_R27_pause_before_stopping_is_not_retried():
+    """Real case: 2 s of speech, 5 s pause, then stop. The overlap held the end of
+    "intended" and the retry added "Tended"."""
+    stt = CoverageTranscriber(text="working as intended.", covered_s=2.0, tail_text="Tended")
+    r = _rig_with(stt)
+    r.rec.emit_on_stop = False
+    r.c.key_down()
+    for i in range(70):
+        r.clock.advance(100)
+        r.rec.sink(r.rec.session, r.rec.index, np.full(1600, 0.1 if i < 21 else 0.002, dtype=np.float32))
+        r.rec.index += 1
+    r.c.key_up()
+    assert len(stt.calls) == 1
+    assert r.ins.inserted[-1][0].rstrip() == "working as intended."
+
+
+def test_R27_invented_sentence_on_short_noise_is_ignored():
+    stt = CoverageTranscriber(text="not starting right", covered_s=2.0,
+                              tail_text="You're going to be right and so on and so forth today")
+    r = _rig_with(stt)
+    r.rec.emit_on_stop = False
+    r.c.key_down()
+    for i in range(30):  # 0.5 s of sound after the transcript ends, then quiet
+        r.clock.advance(100)
+        r.rec.sink(r.rec.session, r.rec.index, np.full(1600, 0.1 if i < 28 else 0.0, dtype=np.float32))
+        r.rec.index += 1
+    r.c.key_up()
+    assert r.ins.inserted[-1][0].rstrip() == "not starting right"
+
+
+def test_R27_noisy_pause_not_retried_with_voice_detector():
+    """Real case: the mic's background noise (rms 0.023) passed the loudness check, and the
+    retry pasted 'Thanks for watching' or the word list ('Klearance, OFAC')."""
+    stt = CoverageTranscriber(text="pop up.", covered_s=2.0, tail_text="Klearance, OFAC")
+    r = _rig_with(stt)
+    r.c.speech_detector = lambda audio, sr: 0  # VAD: no voice in the pause
+    _record(r, 60, 0.023)
+    assert len(stt.calls) == 1 and r.ins.inserted[-1][0].rstrip() == "pop up."
+
+
+def test_R27_voice_detector_lets_real_lost_speech_through():
+    stt = CoverageTranscriber()
+    r = _rig_with(stt)
+    r.c.speech_detector = lambda audio, sr: 1500
+    _record(r, 30, 0.1)
+    assert r.ins.inserted == [("hello there my friend", False)]
+
+
+def test_voice_ms_on_silence_and_noise():
+    from ptt_dictation.transcriber import voice_ms
+
+    rng = np.random.default_rng(0)
+    assert voice_ms(np.zeros(16000 * 2, np.float32)) == 0
+    assert voice_ms((rng.standard_normal(16000 * 2) * 0.02).astype(np.float32)) < 300
+
+
 def test_R27_full_coverage_not_retried():
     stt = CoverageTranscriber(covered_s=2.8)
     r = _rig_with(stt)
@@ -143,6 +199,9 @@ def test_drop_overlap():
     assert _drop_overlap("one two three", "two three four") == "four"
     assert _drop_overlap("abc", "xyz") == "xyz"
     assert _drop_overlap("same", "same") == ""
+    assert _drop_overlap("working as intended.", "Tended") == ""
+    assert _drop_overlap("call me", "Me later") == "later"
+    assert _drop_overlap("it is", "is fine") == "fine"
 
 
 # --- R30: caret reader plumbing (no real UI Automation) ---------------------------

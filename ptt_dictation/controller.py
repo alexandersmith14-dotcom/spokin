@@ -78,6 +78,9 @@ class Controller:
         self.marker_path = marker_path
         self.journal = journal  # dictation history + saved recordings (optional)
         self.learner = None  # auto-learn watcher (learn.CorrectionWatcher), set by the app
+        # (audio, sample_rate) -> ms of voice in it. The app sets a voice detector (Silero VAD);
+        # without one, loud 30 ms frames are counted, which mistakes a noisy mic for speech.
+        self.speech_detector = None
         # Incremental transcription: pieces cut at pauses are transcribed while still recording.
         self.partial_executor = partial_executor if config.incremental else None
         self._levels: list[float] = []       # RMS of each chunk, for pause detection
@@ -683,9 +686,26 @@ class Controller:
         if (duration_s - covered_s) * 1000 <= self.cfg.partial_loss_ms:
             return text
         tail = audio[max(0, int((covered_s - 0.25) * sr)):]  # small overlap so no word is cut
-        rms = float(np.sqrt(np.mean(np.square(tail)))) if len(tail) else 0.0
-        if rms <= self.cfg.tail_speech_rms:
-            return text  # just trailing silence
+        # Is there really speech after the transcript ends? Measure only past the overlap (which
+        # holds the end of the last word) and count short frames that are loud enough, so a pause
+        # before stopping never looks like lost speech.
+        after = audio[int((covered_s + 0.3) * sr):]
+        speech_ms = 0
+        detector = getattr(self, "speech_detector", None)
+        if detector is not None:
+            try:
+                speech_ms = int(detector(after, sr))
+            except Exception:
+                log.debug("speech detector failed; using loudness", exc_info=True)
+                detector = None
+        if detector is None:
+            frame = int(0.03 * sr)
+            if len(after) >= frame:
+                frames = after[: len(after) // frame * frame].reshape(-1, frame)
+                speech_ms = int(np.count_nonzero(np.sqrt(np.mean(np.square(frames), axis=1))
+                                                 > self.cfg.tail_speech_rms) * 30)
+        if speech_ms < self.cfg.tail_speech_min_ms:
+            return text  # just trailing silence or noise
         log.warning("[%s] partial loss: transcript covers %.1f s of %.1f s; retrying the tail once",
                     token, covered_s, duration_s)
         try:
@@ -694,6 +714,10 @@ class Controller:
             log.warning("[%s] tail retry failed: %s; keeping the first result", token, e)
             return text
         extra = _drop_overlap(text, extra.strip())
+        # near-silence can make Whisper invent a sentence: no more words than the speech allows
+        if extra and len(extra.split()) > max(2, speech_ms // 1000 * 5 + 2):
+            log.info("[%s] tail retry gave more words than the tail holds; ignored", token)
+            return text
         if extra:
             log.info("[%s] tail retry recovered %d chars", token, len(extra))
             return f"{text} {extra}"
@@ -1031,4 +1055,9 @@ def _drop_overlap(text: str, extra: str, max_words: int = 5) -> str:
     for k in range(min(max_words, len(head), len(tail)), 0, -1):
         if [norm(w) for w in head[-k:]] == [norm(w) for w in tail[:k]]:
             return " ".join(tail[k:])
+    # the overlap caught only the end of the last word: "intended" then "Tended"
+    if head and tail:
+        last, first = norm(head[-1]), norm(tail[0])
+        if len(first) >= 2 and len(last) > len(first) and last.endswith(first):
+            return " ".join(tail[1:])
     return extra

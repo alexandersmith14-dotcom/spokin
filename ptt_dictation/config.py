@@ -66,6 +66,7 @@ class Config:
     # remaining tail is louder than tail_speech_rms (not just silence), retry the tail once.
     partial_loss_ms: int = 1500
     tail_speech_rms: float = 0.01
+    tail_speech_min_ms: int = 300  # this much loud audio after the transcript ends counts as lost speech
 
     # Gates (R13): how long to wait for the text inserter before failing
     inserter_wait_ms: int = 3000

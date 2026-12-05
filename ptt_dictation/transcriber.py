@@ -13,6 +13,19 @@ from .ports import Transcriber, TranscriptionError, Transcript
 log = logging.getLogger(__name__)
 
 
+def voice_ms(audio: np.ndarray, sample_rate: int = 16000) -> int:
+    """Milliseconds of voice in `audio` according to Silero VAD (bundled with faster-whisper).
+    Background hum, fans and breathing don't count, unlike a loudness threshold."""
+    from faster_whisper.vad import VadOptions, get_speech_timestamps
+
+    if len(audio) < sample_rate // 10:
+        return 0
+    if sample_rate != 16000:
+        raise ValueError("voice_ms needs 16 kHz audio")
+    spans = get_speech_timestamps(np.asarray(audio, dtype=np.float32), VadOptions())
+    return int(sum(s["end"] - s["start"] for s in spans) * 1000 / sample_rate)
+
+
 class WhisperTranscriber:
     def __init__(self, model: str, device: str = "auto", language: Optional[str] = "en",
                  vocabulary: Optional[list[str]] = None, cpu_threads: int = 0,
